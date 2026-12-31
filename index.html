@@ -122,6 +122,7 @@ footer{padding-bottom:72px}
 #puerta{position:fixed;inset:0;z-index:100;background:#002169;display:flex;padding:20px;overflow:auto}
 #ingreso{margin:auto;width:100%;max-width:360px;background:#fff;color:#002169;border-radius:22px;border-top:8px solid #b50713;padding:28px 22px;display:flex;flex-direction:column;gap:12px;text-align:center}
 #ingreso h2::after{margin-inline:auto}#ingreso p{margin:0;color:#52627a}#ingreso small{color:#52627a}
+.paso{display:flex;flex-direction:column;gap:12px}.paso[hidden]{display:none}.provs{display:flex;gap:10px}#ingreso .provs button{flex:1;background:#fff;color:#002169;border:2px solid #c5d0e0}#ingreso .provs button[aria-pressed="true"]{background:#002169;color:#fff;border-color:#002169}
 #ingreso input,#ingreso select{font:16px Inter,system-ui,sans-serif;padding:13px 16px;border:1px solid #c5d0e0;border-radius:12px;background:#fff;color:#002169}
 #ingreso button{background:#b50713;color:#fff;border:0;border-radius:999px;padding:14px;font-size:17px}
 </style>
@@ -233,33 +234,48 @@ grid.querySelectorAll("article").forEach(a => {
 <form id="ingreso">
 <h2 id="pt-t">¡Bienvenido!</h2>
 <p>Ingresá tus datos para ver el catálogo.</p>
+<div id="paso1" class="paso">
 <input id="nom" name="nombre" autocomplete="given-name" placeholder="Nombre" aria-label="Nombre" required maxlength="40">
 <input id="ape" name="apellido" autocomplete="family-name" placeholder="Apellido" aria-label="Apellido" required maxlength="40">
-<select id="prov" name="provincia" aria-label="¿De dónde sos?" required>
-<option value="" disabled selected>¿De dónde sos?</option>
-<option>Neuquén</option>
-<option>Río Negro</option>
-</select>
-<button type="submit">Entrar</button>
+</div>
+<div id="paso2" class="paso" hidden>
+<p><b>¿De dónde sos?</b></p>
+<div class="provs"><button type="button" aria-pressed="false">Neuquén</button><button type="button" aria-pressed="false">Río Negro</button></div>
+<select id="loc" aria-label="Localidad" hidden></select>
+</div>
+<button type="submit" id="seguir">Continuar</button>
 <small>Tus datos se usan solo para armar tu mensaje de WhatsApp.</small>
 </form>
 </div>
 <script>
 (() => {
   const puerta = document.getElementById("puerta"), main = document.querySelector("main");
-  const nom = document.getElementById("nom"), ape = document.getElementById("ape"), prov = document.getElementById("prov");
-  function entrar(nombre, provincia) {
+  const nom = document.getElementById("nom"), ape = document.getElementById("ape");
+  const paso1 = document.getElementById("paso1"), paso2 = document.getElementById("paso2"), loc = document.getElementById("loc"), seguir = document.getElementById("seguir");
+  const botones = [...document.querySelectorAll(".provs button")];
+  const LOCALIDADES = {
+    "Neuquén": "Aluminé|Andacollo|Añelo|Bajada del Agrio|Barrancas|Buta Ranquil|Caviahue-Copahue|Centenario|Chos Malal|Cutral Co|El Cholar|El Huecú|Junín de los Andes|Las Coloradas|Las Lajas|Las Ovejas|Loncopué|Mariano Moreno|Neuquén Capital|Picún Leufú|Piedra del Águila|Plaza Huincul|Plottier|Rincón de los Sauces|San Martín de los Andes|San Patricio del Chañar|Senillosa|Tricao Malal|Villa El Chocón|Villa La Angostura|Villa Pehuenia|Vista Alegre|Zapala",
+    "Río Negro": "Allen|Catriel|Cervantes|Chichinales|Chimpay|Choele Choel|Cinco Saltos|Cipolletti|Comallo|Contralmirante Cordero|Coronel Belisle|Darwin|Dina Huapi|El Bolsón|Fernández Oro|General Conesa|General Enrique Godoy|General Roca|Ingeniero Huergo|Ingeniero Jacobacci|Lamarque|Las Grutas|Los Menucos|Luis Beltrán|Mainqué|Maquinchao|Ñorquincó|Pilcaniyeu|Río Colorado|San Antonio Oeste|San Carlos de Bariloche|Sierra Colorada|Sierra Grande|Valcheta|Viedma|Villa Regina"
+  };
+  let provincia = "";
+  botones.forEach(b => b.onclick = () => {
+    provincia = b.textContent;
+    botones.forEach(x => x.setAttribute("aria-pressed", x === b));
+    loc.replaceChildren(new Option("Elegí tu localidad", ""), ...LOCALIDADES[provincia].split("|").map(l => new Option(l)), new Option("Otra localidad"));
+    loc.hidden = false;
+  });
+  function entrar(nombre, zona) {
     document.querySelectorAll("a.wa").forEach(a => {
       let que = a.dataset.plan || a.closest("article").querySelector("b").textContent;
       if (a.classList.contains("flota")) que = "los planes";
-      const msg = `Hola soy ${nombre}, de ${provincia}, quiero preguntar por ${que}.`;
+      const msg = `Hola soy ${nombre}, de ${zona}, quiero preguntar por ${que}.`;
       a.dataset.msg = msg;
       if (WHATSAPP) a.href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
     });
     puerta.hidden = true; main.inert = false; document.body.style.overflow = "";
   }
   let guardado = "", zona = "";
-  try { guardado = localStorage.getItem("nombre") || ""; zona = localStorage.getItem("provincia") || ""; } catch (e) {}
+  try { guardado = localStorage.getItem("nombre") || ""; zona = localStorage.getItem("zona") || ""; } catch (e) {}
   if (guardado && zona) entrar(guardado, zona);
   else { main.inert = true; document.body.style.overflow = "hidden"; }
   document.getElementById("ingreso").onsubmit = e => {
@@ -267,10 +283,13 @@ grid.querySelectorAll("article").forEach(a => {
     const n = nom.value.trim(), a = ape.value.trim();
     if (!n) return nom.focus();
     if (!a) return ape.focus();
-    if (!prov.value) return prov.focus();
+    if (paso2.hidden) { paso1.hidden = true; paso2.hidden = false; seguir.textContent = "Entrar"; return; }
+    if (!provincia) return botones[0].focus();
+    if (!loc.value) return loc.focus();
     const completo = `${n} ${a}`;
-    try { localStorage.setItem("nombre", completo); localStorage.setItem("provincia", prov.value); } catch (err) {}
-    entrar(completo, prov.value);
+    const lugar = loc.value === "Otra localidad" ? provincia : `${loc.value}, ${provincia}`;
+    try { localStorage.setItem("nombre", completo); localStorage.setItem("zona", lugar); } catch (err) {}
+    entrar(completo, lugar);
   };
 })();
 </script>
